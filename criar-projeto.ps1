@@ -46,7 +46,8 @@ function Copy-TemplateDirectory([string]$Source, [string]$Destination, [string[]
             if ($ExcludedDirectories -notcontains $item.Name) {
                 Copy-TemplateDirectory $item.FullName (Join-Path $Destination $item.Name) $ExcludedDirectories
             }
-        } elseif ($item.Name -notlike 'hs_err_pid*.log') {
+        } elseif ($item.Extension -notin @('.log', '.tsbuildinfo') -and
+                  ($item.Name -notlike '.env*' -or $item.Name -eq '.env.example')) {
             Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $Destination $item.Name)
         }
     }
@@ -98,10 +99,21 @@ if (Test-Path -LiteralPath $targetRoot) {
 
 New-Item -ItemType Directory -Path $targetRoot | Out-Null
 try {
-    $excludedDirectories = @('node_modules', '.next', 'target', 'dist', 'build', '.git')
+    $excludedDirectories = @('node_modules', '.next', 'target', 'dist', 'build', '.git', 'coverage', 'playwright-report', 'test-results', 'blob-report', '.cache', 'artifacts')
     foreach ($folder in @('backend', 'frontend')) {
         Copy-TemplateDirectory (Join-Path $templateRoot $folder) (Join-Path $targetRoot $folder) $excludedDirectories
     }
+    Copy-Item -LiteralPath (Join-Path $templateRoot 'AGENTS.md') -Destination (Join-Path $targetRoot 'AGENTS.md')
+    Copy-TemplateDirectory (Join-Path $templateRoot 'docs') (Join-Path $targetRoot 'docs') $excludedDirectories
+    $agentFile = Join-Path $targetRoot 'AGENTS.md'
+    $agentContent = [IO.File]::ReadAllText($agentFile)
+    $agentContent = $agentContent.Replace(
+        '- A raiz, o backend e o frontend têm históricos e remotos Git próprios. A raiz registra os commits dos dois repositórios como gitlinks.',
+        '- O gerador não inicializa Git. Confira como os repositórios foram organizados antes de fazer commit ou push.')
+    $agentContent = $agentContent.Replace(
+        '- Use `criar-projeto.ps1` como referência para mudanças no gerador. Preserve a possibilidade de renomear o projeto, o pacote Java e a identidade das aplicações.',
+        '- A identidade da aplicação está nos arquivos de configuração e nos READMEs de cada projeto.')
+    [IO.File]::WriteAllText($agentFile, $agentContent, [Text.UTF8Encoding]::new($false))
 
     $replacements = [ordered]@{
         'br.com.digidatasistemas.starterPackage' = $PacoteJava
@@ -135,6 +147,16 @@ try {
         }
     }
 
+    # Personaliza a aplicação sem perder a marca de referência do starter.
+    $appConfigPath = Join-Path $targetRoot 'frontend/src/config/appConfig.ts'
+    $appConfigContent = [IO.File]::ReadAllText($appConfigPath)
+    $projectNameJson = ConvertTo-Json -InputObject $Nome -Compress
+    $projectDescriptionJson = ConvertTo-Json -InputObject $Descricao -Compress
+    $appConfigContent = $appConfigContent.Replace('nomeSistema: "Lemos Integra"', "nomeSistema: $projectNameJson")
+    $appConfigContent = $appConfigContent.Replace('nomeAbreviado: "Lemos"', "nomeAbreviado: $projectNameJson")
+    $appConfigContent = $appConfigContent.Replace('description: "Soluções em Sistemas"', "description: $projectDescriptionJson")
+    [IO.File]::WriteAllText($appConfigPath, $appConfigContent, [Text.UTF8Encoding]::new($false))
+
     $oldMainPackage = Join-Path $targetRoot 'backend/src/main/java/br/com/digidatasistemas/starterPackage'
     $oldTestPackage = Join-Path $targetRoot 'backend/src/test/java/br/com/digidatasistemas/starterPackage'
     $packagePath = $PacoteJava -replace '\.', [IO.Path]::DirectorySeparatorChar
@@ -147,10 +169,10 @@ try {
     Move-Item -LiteralPath $oldTestPackage -Destination $newTestPackage
 
     Rename-Item -LiteralPath (Join-Path $newMainPackage 'StarterPackageApplication.java') -NewName "$applicationClass.java"
-    $testFile = Get-Item -LiteralPath (Join-Path $newTestPackage 'GestaoEscolarApplicationTests.java') -ErrorAction SilentlyContinue
+    $testFile = Get-Item -LiteralPath (Join-Path $newTestPackage 'StarterPackageApplicationTests.java') -ErrorAction SilentlyContinue
     if ($testFile) {
         $testClass = "${applicationClass}Tests"
-        $testContent = [IO.File]::ReadAllText($testFile.FullName).Replace('GestaoEscolarApplicationTests', $testClass)
+        $testContent = [IO.File]::ReadAllText($testFile.FullName)
         [IO.File]::WriteAllText($testFile.FullName, $testContent, [Text.UTF8Encoding]::new($false))
         Rename-Item -LiteralPath $testFile.FullName -NewName "$testClass.java"
     }
@@ -168,6 +190,10 @@ try {
         '## Executar'
         ''
         'Consulte [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md) para configuracao e comandos de cada aplicacao.'
+        ''
+        '## Desenvolvimento'
+        ''
+        'As instruções estão nos arquivos AGENTS.md da raiz, backend e frontend. Consulte [padrões reutilizáveis](docs/padroes-reutilizaveis.md) para decisões de arquitetura e integração.'
         ''
         '## Identificadores'
         ''

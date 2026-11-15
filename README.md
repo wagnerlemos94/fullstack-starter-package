@@ -29,9 +29,20 @@ O script cria uma nova pasta e preserva este starter. Ele atualiza:
 - pacote Java, imports e arvore de diretorios;
 - classe principal e classe de teste;
 - nome padrao sugerido para o banco;
+- schema próprio padrão da aplicação, usado por Hikari, Hibernate e Flyway;
 - documentacao README e OpenAPI.
 
 O destino precisa ser uma pasta nova, fora deste starter pack. Se `-Destino` for omitido, o projeto sera criado ao lado do starter usando o nome normalizado (por exemplo, `Meu Projeto` vira `meu-projeto`).
+
+O gerador transporta os `AGENTS.md` da raiz, backend e frontend e o guia de padrões em `docs/`. Exclui `.env` locais, logs, caches e históricos Git; `.env.example` é preservado. O teste principal também recebe o nome da nova aplicação.
+
+## Melhorias provenientes do Lemos Automóvel
+
+Foram incorporados timeout/cancelamento e upload/download no cliente HTTP, preservação de permissões na edição de perfis, ações específicas nas tabelas, autorização dos endpoints próprios, erros HTTP padronizados e build Docker com segredos temporários e validação de cobertura.
+
+O [guia de padrões reutilizáveis](docs/padroes-reutilizaveis.md) registra a análise, as instruções de desenvolvimento e os critérios para adotar auditoria, imagens, schemas, publicação externa e áreas públicas em novos projetos.
+
+A [reanálise de novembro](docs/reanalise-lemos-2026-11.md) acrescenta proxy Next.js de mesma origem com URL privada em runtime, opções HTTP compatíveis, código de diagnóstico nos erros, separação das credenciais Flyway em produção e regras de imports verificadas pelo ESLint. Registra também os critérios para múltiplas lojas, resultados internos de consulta, storage externo, webhooks, notificações e testes E2E.
 ## Repositórios e documentação
 
 - [Backend Spring Boot](https://github.com/wagnerlemos94/starter-package-api): configuração, autenticação e contrato REST no [README do backend](backend/README.md).
@@ -44,3 +55,7 @@ O projeto raiz registra as referências Git dos repositórios `backend` e `front
 O backend usa `crud-core` 2.0.0 e recebe `page` (começando em zero) e `size` nas listagens. A resposta contém `content`, `page`, `size`, `totalElements` e `totalPages`.
 
 O frontend mantém `ApiResult<PageResponse<T>>` nos métodos `list`, com parâmetros opcionais e padrão `{ page: 0, size: 10 }`. As tabelas de usuários e perfis usam paginação do servidor; os formulários carregam uma única página de 20 opções. Consultas completas sem paginação devem ser implementadas por caso específico.
+
+## Marca do starter
+
+A aplicação de referência utiliza **Lemos Integra — Soluções em Sistemas**. Paleta, tema Material UI, logos e favicon ficam no frontend. O gerador continua substituindo nome e descrição para cada projeto; os identificadores técnicos e pacotes Java existentes foram preservados.
