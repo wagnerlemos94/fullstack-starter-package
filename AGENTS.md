@@ -2,8 +2,8 @@
 
 ## Estrutura e fontes de referência
 
-- Este é um template full stack: `backend/` usa Spring Boot e `frontend/` usa Next.js.
-- A raiz, o backend e o frontend têm históricos e remotos Git próprios. A raiz registra os commits dos dois repositórios como gitlinks.
+- Este template oferece um monólito Next.js em `monolito/` e uma variante full stack: `backend/` usa Spring Boot e `frontend/` usa Next.js.
+- A raiz, o backend e o frontend têm históricos e remotos Git próprios. A raiz registra os commits dos dois repositórios como gitlinks. O monólito é versionado na raiz.
 - Leia o `AGENTS.md` do diretório afetado antes de alterar código. Consulte os READMEs para configuração e execução; os contratos efetivos devem ser conferidos no código.
 - Use `criar-projeto.ps1` como referência para mudanças no gerador. Preserve a possibilidade de renomear o projeto, o pacote Java e a identidade das aplicações.
 
@@ -22,10 +22,10 @@
 
 ## Integração atual
 
-- O schema padrão é `starter_package`, configurável por `DB_SCHEMA` e renomeado pelo gerador. Hikari, Hibernate e Flyway usam o mesmo schema; migrations ativas ficam em `backend/src/main/resources/db/project-migration`.
+- Na variante full stack, o schema padrão é `starter_package`, configurável por `DB_SCHEMA` e renomeado pelo gerador. Hikari, Hibernate e Flyway usam o mesmo schema; migrations ativas ficam em `backend/src/main/resources/db/project-migration`.
 - As listagens REST recebem `page` e `size` e retornam `content`, `page`, `size`, `totalElements` e `totalPages`. O índice da página começa em zero.
 - O frontend preserva `ApiResult<T>`. As listagens retornam sempre `ApiResult<PageResponse<T>>`, independentemente dos parâmetros opcionais.
-- No navegador, a API é acessada por `/api/backend`; `INTERNAL_API_URL` configura o destino somente no servidor Next.js. `/api/auth` permanece com NextAuth. Em produção, o backend usa credenciais Flyway separadas do usuário das requisições.
+- No navegador, a API é acessada por `/api/backend`; na variante full stack, `INTERNAL_API_URL` configura o destino somente no servidor Next.js. `/api/auth` permanece com NextAuth. Em produção, o backend usa credenciais Flyway separadas do usuário das requisições.
 - As tabelas de usuários e perfis usam paginação do servidor. Os formulários consultam uma página de 20 opções, sem loops para carregar todas as páginas.
 - Consultas completas sem paginação devem ser implementadas para o caso específico quando solicitadas.
 

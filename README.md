@@ -1,6 +1,11 @@
 # Starter Pack
 
-Template full stack com backend Spring Boot e frontend Next.js.
+Starter com duas variantes.
+
+| Variante | Diretórios no starter | Projeto gerado |
+| --- | --- | --- |
+| Full stack | `backend/` e `frontend/` | Spring Boot e Next.js em diretórios separados |
+| Monólito | `monolito/` | Next.js com interface e API na raiz do projeto, usando PostgreSQL |
 
 ## Criar um projeto
 
@@ -10,7 +15,15 @@ No PowerShell, execute o gerador interativo:
 .\criar-projeto.ps1
 ```
 
-Ou informe tudo pela linha de comando:
+Escolha **1** para Spring Boot + Next.js ou **2** para o monólito. Para gerar o monólito diretamente:
+
+```powershell
+.\criar-projeto.ps1 -Variante Monolito -Nome "Meu Projeto" -NaoInterativo
+```
+
+Consulte o [README do monólito](monolito/README.md) para preparar o banco e rodar a aplicação. O gerador aplica a identidade escolhida, incluindo o nome do pacote npm e o schema PostgreSQL, e copia as instruções do monólito para a raiz gerada.
+
+Para gerar a variante full stack por linha de comando, use `-Variante FullStack` ou mantenha o padrão de `-NaoInterativo`:
 
 ```powershell
 .\criar-projeto.ps1 `
@@ -22,7 +35,7 @@ Ou informe tudo pela linha de comando:
   -NaoInterativo
 ```
 
-O script cria uma nova pasta e preserva este starter. Ele atualiza:
+Na variante full stack, o script cria uma nova pasta e atualiza:
 
 - nomes dos pacotes npm e Maven;
 - nome e descricao das aplicacoes;

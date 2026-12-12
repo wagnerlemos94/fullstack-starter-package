@@ -8,6 +8,8 @@ param(
     [string]$GrupoMaven,
     [string]$Destino,
     [string]$Repositorio,
+    [ValidateSet('FullStack', 'Monolito')]
+    [string]$Variante = 'FullStack',
     [switch]$NaoInterativo
 )
 
@@ -46,13 +48,21 @@ function Copy-TemplateDirectory([string]$Source, [string]$Destination, [string[]
             if ($ExcludedDirectories -notcontains $item.Name) {
                 Copy-TemplateDirectory $item.FullName (Join-Path $Destination $item.Name) $ExcludedDirectories
             }
-        } elseif ($item.Extension -notin @('.log', '.tsbuildinfo') -and
+        } elseif ($item.Name -ne 'next-env.d.ts' -and
+                  $item.Extension -notin @('.log', '.tsbuildinfo') -and
                   ($item.Name -notlike '.env*' -or $item.Name -eq '.env.example')) {
             Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $Destination $item.Name)
         }
     }
 }
 
+if (-not $PSBoundParameters.ContainsKey('Variante') -and -not $NaoInterativo) {
+    do {
+        $choice = Read-Host 'Variante (1 = Spring Boot + Next.js, 2 = Monolito Next.js) [1]'
+    } until ($choice -in @('', '1', '2'))
+    if ($choice -eq '2') { $Variante = 'Monolito' }
+}
+$monolito = $Variante -eq 'Monolito'
 $Nome = Read-Required 'Nome do projeto' $Nome
 if ([string]::IsNullOrWhiteSpace($Descricao)) {
     if ($NaoInterativo) { $Descricao = "Aplicacao $Nome" }
@@ -65,23 +75,25 @@ if ([string]::IsNullOrWhiteSpace($Descricao)) {
 $slug = ConvertTo-Slug $Nome
 if ([string]::IsNullOrWhiteSpace($slug)) { throw 'O nome precisa conter letras ou numeros.' }
 
-$className = ConvertTo-PascalCase $Nome
-if ($className[0] -match '[0-9]') { $className = "App$className" }
-$applicationClass = "${className}Application"
+if (-not $monolito) {
+    $className = ConvertTo-PascalCase $Nome
+    if ($className[0] -match '[0-9]') { $className = "App$className" }
+    $applicationClass = "${className}Application"
 
-if ([string]::IsNullOrWhiteSpace($PacoteJava)) {
-    $packageSuffix = $className.Substring(0, 1).ToLowerInvariant() + $className.Substring(1)
-    $PacoteJava = "br.com.digidatasistemas.$packageSuffix"
-}
-if ($PacoteJava -notmatch '^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$') {
-    throw "Pacote Java invalido: '$PacoteJava'. Exemplo: br.com.empresa.meuprojeto"
-}
-if ([string]::IsNullOrWhiteSpace($GrupoMaven)) {
-    $packageParts = $PacoteJava -split '\.'
-    $GrupoMaven = ($packageParts[0..($packageParts.Length - 2)] -join '.')
-}
-if ($GrupoMaven -notmatch '^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$') {
-    throw "Grupo Maven invalido: '$GrupoMaven'. Exemplo: br.com.empresa"
+    if ([string]::IsNullOrWhiteSpace($PacoteJava)) {
+        $packageSuffix = $className.Substring(0, 1).ToLowerInvariant() + $className.Substring(1)
+        $PacoteJava = "br.com.digidatasistemas.$packageSuffix"
+    }
+    if ($PacoteJava -notmatch '^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$') {
+        throw "Pacote Java invalido: '$PacoteJava'. Exemplo: br.com.empresa.meuprojeto"
+    }
+    if ([string]::IsNullOrWhiteSpace($GrupoMaven)) {
+        $packageParts = $PacoteJava -split '\.'
+        $GrupoMaven = ($packageParts[0..($packageParts.Length - 2)] -join '.')
+    }
+    if ($GrupoMaven -notmatch '^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+$') {
+        throw "Grupo Maven invalido: '$GrupoMaven'. Exemplo: br.com.empresa"
+    }
 }
 
 $templateRoot = $PSScriptRoot
@@ -99,41 +111,56 @@ if (Test-Path -LiteralPath $targetRoot) {
 
 New-Item -ItemType Directory -Path $targetRoot | Out-Null
 try {
-    $excludedDirectories = @('node_modules', '.next', 'target', 'dist', 'build', '.git', 'coverage', 'playwright-report', 'test-results', 'blob-report', '.cache', 'artifacts')
-    foreach ($folder in @('backend', 'frontend')) {
-        Copy-TemplateDirectory (Join-Path $templateRoot $folder) (Join-Path $targetRoot $folder) $excludedDirectories
+    $excludedDirectories = @('node_modules', '.next', 'target', 'dist', 'build', '.git', 'coverage', 'playwright-report', 'test-results', 'blob-report', '.cache', 'artifacts', '.turbo', '.vercel', 'out')
+    if ($monolito) {
+        Copy-TemplateDirectory (Join-Path $templateRoot 'monolito') $targetRoot $excludedDirectories
+    } else {
+        foreach ($folder in @('backend', 'frontend')) {
+            Copy-TemplateDirectory (Join-Path $templateRoot $folder) (Join-Path $targetRoot $folder) $excludedDirectories
+        }
+        Copy-Item -LiteralPath (Join-Path $templateRoot 'AGENTS.md') -Destination (Join-Path $targetRoot 'AGENTS.md')
+        Copy-TemplateDirectory (Join-Path $templateRoot 'docs') (Join-Path $targetRoot 'docs') $excludedDirectories
+        $agentFile = Join-Path $targetRoot 'AGENTS.md'
+        $agentContent = [IO.File]::ReadAllText($agentFile)
+        $agentContent = $agentContent.Replace(
+            '- Este template oferece um monólito Next.js em `monolito/` e uma variante full stack: `backend/` usa Spring Boot e `frontend/` usa Next.js.',
+            '- Este é um projeto full stack: `backend/` usa Spring Boot e `frontend/` usa Next.js.')
+        $agentContent = $agentContent.Replace(
+            '- A raiz, o backend e o frontend têm históricos e remotos Git próprios. A raiz registra os commits dos dois repositórios como gitlinks. O monólito é versionado na raiz.',
+            '- O gerador não inicializa Git. Confira como os repositórios foram organizados antes de fazer commit ou push.')
+        $agentContent = $agentContent.Replace(
+            '- Use `criar-projeto.ps1` como referência para mudanças no gerador. Preserve a possibilidade de renomear o projeto, o pacote Java e a identidade das aplicações.',
+            '- A identidade da aplicação está nos arquivos de configuração e nos READMEs de cada projeto.')
+        [IO.File]::WriteAllText($agentFile, $agentContent, [Text.UTF8Encoding]::new($false))
     }
-    Copy-Item -LiteralPath (Join-Path $templateRoot 'AGENTS.md') -Destination (Join-Path $targetRoot 'AGENTS.md')
-    Copy-TemplateDirectory (Join-Path $templateRoot 'docs') (Join-Path $targetRoot 'docs') $excludedDirectories
-    $agentFile = Join-Path $targetRoot 'AGENTS.md'
-    $agentContent = [IO.File]::ReadAllText($agentFile)
-    $agentContent = $agentContent.Replace(
-        '- A raiz, o backend e o frontend têm históricos e remotos Git próprios. A raiz registra os commits dos dois repositórios como gitlinks.',
-        '- O gerador não inicializa Git. Confira como os repositórios foram organizados antes de fazer commit ou push.')
-    $agentContent = $agentContent.Replace(
-        '- Use `criar-projeto.ps1` como referência para mudanças no gerador. Preserve a possibilidade de renomear o projeto, o pacote Java e a identidade das aplicações.',
-        '- A identidade da aplicação está nos arquivos de configuração e nos READMEs de cada projeto.')
-    [IO.File]::WriteAllText($agentFile, $agentContent, [Text.UTF8Encoding]::new($false))
 
-    $replacements = [ordered]@{
-        'br.com.digidatasistemas.starterPackage' = $PacoteJava
-        '<groupId>com.digidata</groupId>' = "<groupId>$GrupoMaven</groupId>"
-        'StarterPackageApplication' = $applicationClass
+    $replacements = [ordered]@{}
+    if (-not $monolito) {
+        $replacements['br.com.digidatasistemas.starterPackage'] = $PacoteJava
+        $replacements['<groupId>com.digidata</groupId>'] = "<groupId>$GrupoMaven</groupId>"
+        $replacements['StarterPackageApplication'] = $applicationClass
+    }
+    $schema = $slug -replace '-', '_'
+    if ($monolito -and $schema.Length -gt 63) { $schema = $schema.Substring(0, 63) }
+    $identity = [ordered]@{
         'Starter Package API' = "$Nome API"
         'Starter Package App' = "$Nome App"
         'Starter Package' = $Nome
-        'starter_package' = ($slug -replace '-', '_')
+        'starter_package' = $schema
         'starter-package' = $slug
         'Tamplete para novos projetos' = $Descricao
         'API REST para autenticação e gerenciamento de usuários, perfis, recursos e permissões.' = $Descricao
     }
-    if (-not [string]::IsNullOrWhiteSpace($Repositorio)) {
+    foreach ($entry in $identity.GetEnumerator()) {
+        $replacements[$entry.Key] = $entry.Value
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Repositorio) -and -not $monolito) {
         # A troca generica de "starter-package" ocorre antes destas entradas.
         $replacements["https://github.com/wagnerlemos94/$slug-api"] = $Repositorio.TrimEnd('/') + '-api'
         $replacements["https://github.com/wagnerlemos94/$slug-app"] = $Repositorio.TrimEnd('/') + '-app'
     }
 
-    $textExtensions = @('.java', '.xml', '.yml', '.yaml', '.json', '.md', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.env', '.properties', '.sql', '.txt')
+    $textExtensions = @('.java', '.xml', '.yml', '.yaml', '.json', '.md', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.env', '.properties', '.sql', '.txt', '.example')
     Get-ChildItem -LiteralPath $targetRoot -File -Recurse -Force | Where-Object {
         $textExtensions -contains $_.Extension.ToLowerInvariant() -or $_.Name -in @('Dockerfile', 'mvnw', 'mvnw.cmd')
     } | ForEach-Object {
@@ -148,7 +175,8 @@ try {
     }
 
     # Personaliza a aplicação sem perder a marca de referência do starter.
-    $appConfigPath = Join-Path $targetRoot 'frontend/src/config/appConfig.ts'
+    $appDirectory = if ($monolito) { $targetRoot } else { Join-Path $targetRoot 'frontend' }
+    $appConfigPath = Join-Path $appDirectory 'src/config/appConfig.ts'
     $appConfigContent = [IO.File]::ReadAllText($appConfigPath)
     $projectNameJson = ConvertTo-Json -InputObject $Nome -Compress
     $projectDescriptionJson = ConvertTo-Json -InputObject $Descricao -Compress
@@ -156,6 +184,15 @@ try {
     $appConfigContent = $appConfigContent.Replace('nomeAbreviado: "Lemos"', "nomeAbreviado: $projectNameJson")
     $appConfigContent = $appConfigContent.Replace('description: "Soluções em Sistemas"', "description: $projectDescriptionJson")
     [IO.File]::WriteAllText($appConfigPath, $appConfigContent, [Text.UTF8Encoding]::new($false))
+
+    if ($monolito) {
+        $readmePath = Join-Path $targetRoot 'README.md'
+        $readme = [IO.File]::ReadAllText($readmePath)
+        $readme = $readme -creplace '\A[^\r\n]*', { "# $Nome`n`n$Descricao" }
+        [IO.File]::WriteAllText($readmePath, $readme, [Text.UTF8Encoding]::new($false))
+        Write-Host "Projeto monolito criado em: $targetRoot" -ForegroundColor Green
+        return
+    }
 
     $oldMainPackage = Join-Path $targetRoot 'backend/src/main/java/br/com/digidatasistemas/starterPackage'
     $oldTestPackage = Join-Path $targetRoot 'backend/src/test/java/br/com/digidatasistemas/starterPackage'
